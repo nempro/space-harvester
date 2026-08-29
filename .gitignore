@@ -5,3 +5,5 @@ harvests/
 *.ytdl
 *.temp
 
+.venv/
+__pycache__/

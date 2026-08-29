@@ -1,0 +1,16 @@
+[project]
+name = "space-harvester"
+version = "0.1.0"
+description = "Low-load resumable X Space audio harvester"
+requires-python = ">=3.11"
+dependencies = ["yt-dlp>=2026.8.19"]
+
+[project.scripts]
+space-harvester = "space_harvester.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/space_harvester"]
