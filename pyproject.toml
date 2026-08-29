@@ -7,6 +7,7 @@ dependencies = ["yt-dlp>=2026.8.19"]
 
 [project.scripts]
 space-harvester = "space_harvester.cli:main"
+space-harvester-gui = "space_harvester.gui:main"
 
 [build-system]
 requires = ["hatchling"]

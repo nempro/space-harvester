@@ -49,3 +49,15 @@ stream copy (-c copy), never audio transcoding.
 
 See [PHASE0_REPORT.md](PHASE0_REPORT.md) for route-selection evidence.
 
+
+## Phase 2 Windows GUI
+
+~~~powershell
+uv run space-harvester-gui
+~~~
+
+The GUI is a thin Windows wrapper over the same CLI. It accepts an X Space URL
+and save location, starts the existing CLI, displays its progress and logs,
+can cancel while preserving the segment ledger, and enables **Open save folder**
+after successful completion. Start the same URL and save location again to
+resume; the GUI never reads or modifies playlists, manifests, or segments.
