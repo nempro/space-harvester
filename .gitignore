@@ -1,0 +1,7 @@
+# Phase 0 runtime artefacts. These can contain temporary stream URLs or browser-derived state.
+.phase0/
+harvests/
+*.part
+*.ytdl
+*.temp
+
