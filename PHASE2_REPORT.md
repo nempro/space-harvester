@@ -40,37 +40,41 @@ after a successful CLI exit.
 
 ## Required real GUI acceptance
 
-**HOLD — not executed.**
+**PASS — manually accepted after the Start-event repair.**
 
-The required Computer Use automation backend failed before it could enumerate
-or control any Windows application. It reset the trusted Node process three
-times with:
-
-> trusted Node process exited unexpectedly; kernel reset, rerun your request
-
-Following the Computer Use recovery guidance, no alternative Windows UI
-automation was used. Therefore the following required demonstration remains
-unverified:
+The user completed the following workflow against the real Space URL used in
+Phase 1, with a new save location:
 
 ~~~text
-GUI start → real Space download → GUI cancel → GUI restart →
-fresh CLI playlist resolution → completed-segment skip → merge → completed
+GUI start → segment download and visible progress/log → Cancel →
+restart with the same URL and save location → fresh playlist →
+completed-segment skip → remaining download → FFmpeg merge → audio.m4a
 ~~~
 
-The CLI-side equivalent was already demonstrated in Phase 1. This report does
-not treat that as GUI acceptance.
+Manual acceptance results:
+
+- GUI Start: PASS
+- GUI progress/log: PASS
+- GUI Cancel: PASS
+- Resume same harvest: PASS
+- Existing segment skip: PASS
+- Remaining segment download: PASS
+- audio.m4a creation: PASS
+- Open save folder enabled and action: PASS
+
+The tester confirmed that completed segments were retained after Cancel and
+were not downloaded again after restart. Only missing segments were fetched.
 
 ## Security
-
 - No Cookie, token, or authentication-input field was added.
 - The GUI delegates all network access to the existing CLI.
 - UI logs show the CLI's redacted output and do not add segment URLs.
 
 ## Result
 
-**HOLD.** The minimal GUI implementation and automated checks are ready, but
-Phase 2 cannot pass until the real GUI interruption/resume workflow is observed
-through a functioning Windows UI automation connection.
+**PASS.** The real GUI start, cancellation, same-harvest resume, completed
+segment skip, final m4a generation, and save-folder action have all been
+manually accepted.
 
 No Phase 3 work was started.
 
@@ -93,5 +97,4 @@ Minimal repair:
 Verification after repair: 10 automated tests PASS, Tkinter startup smoke PASS,
 Python compile PASS, git diff --check PASS.
 
-Phase 2 remains HOLD until the same real GUI cancellation/resume acceptance is
-run again successfully. No Phase 3 work was started.
+The same real GUI cancellation/resume acceptance is now PASS. No Phase 3 work was started.
