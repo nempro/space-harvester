@@ -85,9 +85,9 @@ class SpaceHarvesterApp:
         self.cancel_requested = False
         self.progress_total = 0
         self.progress.configure(value=0, maximum=1)
-        self.append_log("[gui] Starting CLI\n")
-        self.set_running(True)
         try:
+            self.append_log("[gui] Starting CLI\n")
+            self.set_running(True)
             self.process = subprocess.Popen(
                 build_harvest_command(url, output),
                 cwd=Path.cwd(),
@@ -100,18 +100,35 @@ class SpaceHarvesterApp:
                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
             )
         except OSError as exc:
-            self.append_log(f"[gui] Could not start CLI: {exc}\n")
-            self.status.set("Could not start CLI.")
-            self.set_running(False)
+            self.report_gui_error("Could not start CLI", exc)
+            return
+        except Exception as exc:
+            self.report_gui_error("Unexpected error while starting", exc)
             return
         Thread(target=self.read_output, daemon=True).start()
         self.root.after(100, self.drain_events)
 
     def read_output(self) -> None:
-        assert self.process and self.process.stdout
-        for line in self.process.stdout:
-            self.events.put(line)
-        self.events.put(None)
+        try:
+            assert self.process and self.process.stdout
+            for line in self.process.stdout:
+                self.events.put(line)
+        except Exception as exc:
+            self.events.put(f"[gui] Output reader failed: {exc}\n")
+        finally:
+            self.events.put(None)
+
+    def append_log(self, text: str) -> None:
+        self.log.configure(state="normal")
+        self.log.insert("end", text)
+        self.log.see("end")
+        self.log.configure(state="disabled")
+
+    def report_gui_error(self, stage: str, exc: Exception) -> None:
+        self.process = None
+        self.set_running(False)
+        self.status.set(f"{stage}. See log.")
+        self.append_log(f"[gui] {stage}: {type(exc).__name__}: {exc}\n")
 
     def drain_events(self) -> None:
         ended = False

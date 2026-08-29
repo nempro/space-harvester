@@ -74,3 +74,24 @@ through a functioning Windows UI automation connection.
 
 No Phase 3 work was started.
 
+
+## HOLD follow-up — Start event repair
+
+The manual GUI acceptance found that Start performed no visible action. The
+cause was a GUI-only defect: SpaceHarvesterApp.start() called append_log() before
+creating the child CLI process, but that method was missing. Tkinter therefore
+raised AttributeError inside the button callback before subprocess.Popen(), the
+output reader, or CLI was reached.
+
+Minimal repair:
+
+- implemented append_log() for the existing log text control;
+- moved Start setup under exception handling;
+- display Start and output-reader exceptions in both status and log; and
+- added regression coverage for log writing and visible GUI errors.
+
+Verification after repair: 10 automated tests PASS, Tkinter startup smoke PASS,
+Python compile PASS, git diff --check PASS.
+
+Phase 2 remains HOLD until the same real GUI cancellation/resume acceptance is
+run again successfully. No Phase 3 work was started.
