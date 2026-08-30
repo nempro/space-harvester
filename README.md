@@ -82,3 +82,11 @@ selected settings.
 Windows CUDA use requires a CUDA 12 compatible cuBLAS/cuDNN runtime available
 to the process. If it is missing, the command reports the prerequisite instead
 of continuing with a misleading partial result.
+
+## GUI transcription
+
+The Windows GUI enables **Transcribe after download** by default. It first runs
+the existing harvest CLI, then runs the existing transcription CLI for the
+reported harvest directory. Turning the checkbox off keeps the audio-only
+workflow. Cancel sends the active CLI a resumable interrupt: completed download
+segments or transcription chunks remain available for the next Start.

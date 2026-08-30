@@ -347,7 +347,11 @@ def transcribe_harvest(
     pending = [chunk for chunk in manifest["chunks"] if chunk["status"] != "completed"]
     print(f"[transcribe] {completed} completed / {len(pending)} remaining")
     try:
-        engine = model_factory(model, device, compute_type) if pending else None
+        if pending:
+            print(f"[transcribe] Loading {model}")
+            engine = model_factory(model, device, compute_type)
+        else:
+            engine = None
         for chunk in pending:
             print(f"[chunk] {chunk['index'] + 1}/{len(manifest['chunks'])}")
             result = {
@@ -377,6 +381,7 @@ def transcribe_harvest(
             transcription_model=model,
             transcription_error=None,
         )
+        print("[transcribe] transcript.md created")
         print(f"[done] {transcript_path}")
         return transcript_path
     except KeyboardInterrupt:

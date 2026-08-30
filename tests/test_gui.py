@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+import signal
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
-from space_harvester.gui import build_harvest_command
+from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_transcribe_command, completed_audio_from_line
 
 
 class GuiContractTests(unittest.TestCase):
@@ -12,10 +15,102 @@ class GuiContractTests(unittest.TestCase):
         self.assertEqual(command[:4], [sys.executable, "-u", "-m", "space_harvester.cli"])
         self.assertEqual(command[4:], ["harvest", "https://x.com/i/spaces/abc", "--output", r"D:\Audio", "--keep-work"])
 
+    def test_gui_runs_existing_transcription_cli(self) -> None:
+        command = build_transcribe_command(Path(r"D:\Audio\2026-08-30_space"))
+        self.assertEqual(command[:5], [sys.executable, "-u", "-m", "space_harvester.cli", "transcribe"])
+        self.assertEqual(command[5], r"D:\Audio\2026-08-30_space")
 
-from unittest.mock import Mock
+    def test_completed_audio_path_is_extracted_from_both_cli_forms(self) -> None:
+        path = Path(r"D:\Audio\2026-08-30_space\audio.m4a")
+        self.assertEqual(completed_audio_from_line(f"[done] {path}"), path)
+        self.assertEqual(completed_audio_from_line(f"[done] Already completed: {path}"), path)
+        self.assertIsNone(completed_audio_from_line("[done] transcript.md"))
 
-from space_harvester.gui import SpaceHarvesterApp
+
+class GuiPipelineTests(unittest.TestCase):
+    def app_for_lines(self, stage: str) -> SpaceHarvesterApp:
+        app = object.__new__(SpaceHarvesterApp)
+        app.stage = stage
+        app.progress = Mock()
+        app.status = Mock()
+        app.append_log = Mock()
+        app.harvest_directory = None
+        app.progress_total = 0
+        return app
+
+    def test_transcription_progress_is_parsed_from_cli_logs(self) -> None:
+        app = self.app_for_lines("transcribe")
+        app.handle_line("[transcribe] 2 completed / 8 remaining\n")
+        app.status.set.assert_called_with("Transcribing: 2/10 chunks")
+        app.handle_line("[chunk] 3/10\n")
+        app.progress.configure.assert_called_with(maximum=10, value=2)
+        app.status.set.assert_called_with("Transcribing: 3/10 chunks")
+
+    def test_download_done_with_transcription_starts_cli_only(self) -> None:
+        app = object.__new__(SpaceHarvesterApp)
+        app.process = Mock()
+        app.process.wait.return_value = 0
+        app.stage = "download"
+        app.cancel_requested = False
+        app.transcribe_after = Mock()
+        app.transcribe_after.get.return_value = True
+        app.harvest_directory = Path(r"D:\Audio\2026-08-30_space")
+        app.append_log = Mock()
+        app.launch_cli = Mock()
+        app.set_running = Mock()
+        app.finished_successfully = False
+        app.open_button = Mock()
+        app.status = Mock()
+        app.finish()
+        app.launch_cli.assert_called_once_with(build_transcribe_command(app.harvest_directory), "transcribe")
+        app.set_running.assert_not_called()
+
+    def test_checkbox_off_finishes_after_audio(self) -> None:
+        app = object.__new__(SpaceHarvesterApp)
+        app.process = Mock()
+        app.process.wait.return_value = 0
+        app.stage = "download"
+        app.cancel_requested = False
+        app.transcribe_after = Mock()
+        app.transcribe_after.get.return_value = False
+        app.harvest_directory = Path(r"D:\Audio\2026-08-30_space")
+        app.set_running = Mock()
+        app.open_button = Mock()
+        app.status = Mock()
+        app.finished_successfully = False
+        app.finish()
+        self.assertTrue(app.finished_successfully)
+        app.status.set.assert_called_with("Completed")
+        app.open_button.configure.assert_called_with(state="normal")
+
+    def test_transcription_success_completes_and_enables_open(self) -> None:
+        app = object.__new__(SpaceHarvesterApp)
+        app.process = Mock()
+        app.process.wait.return_value = 0
+        app.stage = "transcribe"
+        app.cancel_requested = False
+        app.set_running = Mock()
+        app.open_button = Mock()
+        app.status = Mock()
+        app.finished_successfully = False
+        app.finish()
+        self.assertTrue(app.finished_successfully)
+        app.status.set.assert_called_with("Completed")
+        app.open_button.configure.assert_called_with(state="normal")
+
+    def test_cancel_transcription_requests_ctrl_break_without_forced_timer(self) -> None:
+        app = object.__new__(SpaceHarvesterApp)
+        app.process = Mock()
+        app.process.poll.return_value = None
+        app.stage = "transcribe"
+        app.status = Mock()
+        app.cancel_button = Mock()
+        app.report_gui_error = Mock()
+        with patch("space_harvester.gui.os.name", "nt"), patch.object(signal, "CTRL_BREAK_EVENT", 1, create=True):
+            app.cancel()
+        self.assertTrue(app.cancel_requested)
+        app.process.send_signal.assert_called_once_with(1)
+        self.assertFalse(hasattr(app, "force_stop_if_needed"))
 
 
 class GuiErrorTests(unittest.TestCase):
