@@ -23,6 +23,8 @@ def build_harvest_command(url: str, output: str) -> list[str]:
     """Return the sole GUI-to-CLI acquisition contract."""
     return [
         sys.executable,
+        "-X",
+        "utf8",
         "-u",
         "-m",
         "space_harvester.cli",
@@ -36,7 +38,7 @@ def build_harvest_command(url: str, output: str) -> list[str]:
 
 def build_transcribe_command(harvest_directory: Path) -> list[str]:
     """Run the Phase 3B CLI; GUI never imports or reimplements Whisper."""
-    return [sys.executable, "-u", "-m", "space_harvester.cli", "transcribe", str(harvest_directory)]
+    return [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli", "transcribe", str(harvest_directory)]
 
 
 def completed_audio_from_line(text: str) -> Path | None:
@@ -59,6 +61,20 @@ def display_log_line(line: str) -> str:
     download_progress = _DOWNLOAD_PROGRESS.match(text)
     transcribe_resume = _TRANSCRIBE_RESUME.match(text)
     transcribe_chunk = _TRANSCRIBE_CHUNK.match(text)
+    if text.startswith("[resolve] Resolving X URL"):
+        return "[判定] X URLを確認しています\n"
+    if text.startswith("[resolve] X Space detected"):
+        return "[判定] X Spaceを確認しました\n"
+    if text.startswith("[resolve] Post media detected"):
+        return "[判定] 通常投稿のメディアを確認しました\n"
+    if text.startswith("[media] Selected audio-only"):
+        return "[音源取得] 音声専用形式を選択しました\n"
+    if text.startswith("[media] Selected video fallback"):
+        return "[音源取得] 映像から音声を取り出します\n"
+    if text.startswith("[media] Downloading audio"):
+        return "[音源取得] 音声を取得しています\n"
+    if text.startswith("[media] audio.m4a created"):
+        return "[音源取得] audio.m4a を作成しました\n"
     if playlist:
         return f"[音源取得] {playlist.group(1)} 個のセグメントを確認しました\n"
     if download_resume:
@@ -98,7 +114,7 @@ class SpaceHarvesterApp:
         self.stage: str | None = None
         self.harvest_directory: Path | None = None
 
-        ttk.Label(root, text="X Space URL").grid(row=0, column=0, padx=10, pady=(12, 6), sticky="w")
+        ttk.Label(root, text="X URL").grid(row=0, column=0, padx=10, pady=(12, 6), sticky="w")
         self.url_entry = ttk.Entry(root, textvariable=self.url)
         self.url_entry.grid(row=0, column=1, columnspan=2, padx=(0, 10), pady=(12, 6), sticky="ew")
 
@@ -136,7 +152,7 @@ class SpaceHarvesterApp:
         url = self.url.get().strip()
         output = self.output.get().strip()
         if not url or not output:
-            self.status.set("X Space URLと保存先を入力してください。")
+            self.status.set("X URLと保存先を入力してください。")
             return
         self.finished_successfully = False
         self.cancel_requested = False
@@ -160,7 +176,7 @@ class SpaceHarvesterApp:
                 stderr=subprocess.STDOUT,
                 text=True,
                 encoding="utf-8",
-                errors="replace",
+                errors="strict",
                 bufsize=1,
                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
             )
@@ -219,7 +235,13 @@ class SpaceHarvesterApp:
             playlist = _PLAYLIST.match(text)
             resume = _DOWNLOAD_RESUME.match(text)
             progress = _DOWNLOAD_PROGRESS.match(text)
-            if playlist:
+            if text.startswith("[resolve]"):
+                self.status.set("音源を取得中: URLを確認しています…")
+            elif text.startswith("[media] Downloading"):
+                self.status.set("音源を取得中: 音声を保存しています…")
+            elif text.startswith("[media] audio.m4a created"):
+                self.status.set("音源を取得中: 音声を確認しています…")
+            elif playlist:
                 self.progress_total = int(playlist.group(1))
                 self.progress.configure(maximum=self.progress_total)
                 self.status.set(f"音源を取得中: {self.progress_total} 個のセグメント")

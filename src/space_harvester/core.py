@@ -24,6 +24,11 @@ class AuthenticationRequired(HarvestError):
     pass
 
 
+_X_URL = re.compile(
+    r"https?://(?:www\.)?(?:x|twitter)\.com/(?:i/spaces/[A-Za-z0-9]+|[A-Za-z0-9_]+/status/\d+)(?:\?[^\s<>\"']*)?",
+    re.IGNORECASE,
+)
+
 def now() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -40,11 +45,84 @@ def read_json(path: Path) -> dict[str, Any] | None:
 
 
 def normalize_x_url(value: str) -> str:
-    match = re.match(r"^https?://(?:www\.)?(?:x|twitter)\.com/(?:i/spaces/)?([^/?#]+)(?:/status/(\d+))?", value)
-    if not match:
+    matches = [match.group(0).rstrip('.,;:!?)}]"') for match in _X_URL.finditer(value)]
+    if len(matches) != 1:
         raise HarvestError("X投稿URLまたはX Space URLを指定してください。")
-    return value
+    return matches[0]
 
+
+def _yt_dlp_json(source_url: str, format_selector: str | None = None) -> dict[str, Any]:
+    command = [sys.executable, "-X", "utf8", "-m", "yt_dlp", "--ignore-config", "--no-warnings", "--no-playlist", "--skip-download"]
+    if format_selector:
+        command.extend(["--format", format_selector])
+    command.extend(["--dump-single-json", source_url])
+    try:
+        result = subprocess.run(command, text=True, capture_output=True, encoding="utf-8", errors="strict")
+    except FileNotFoundError as exc:
+        raise HarvestError("yt-dlp が見つかりません。") from exc
+    except UnicodeDecodeError as exc:
+        raise HarvestError("yt-dlp の出力をUTF-8として読み取れませんでした。") from exc
+    if result.returncode:
+        message = result.stderr.strip()
+        if any(code in message.lower() for code in ("401", "403", "login", "not authorized")):
+            raise AuthenticationRequired("Xコンテンツの取得に認証が必要な可能性があります。公開状態またはXログイン状態を確認してください。")
+        raise HarvestError(f"[resolve] yt-dlp failed: {redact(message)}")
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise HarvestError("[resolve] yt-dlp did not return metadata") from exc
+    if not isinstance(data, dict):
+        raise HarvestError("[resolve] yt-dlp returned invalid metadata")
+    return data
+
+
+def _format_has_audio(format_info: dict[str, Any]) -> bool:
+    return (
+        str(format_info.get("acodec") or "none") != "none"
+        or str(format_info.get("audio_ext") or "none") != "none"
+    )
+
+
+def _has_audio_format(info: dict[str, Any]) -> bool:
+    formats = info.get("formats")
+    candidates = formats if isinstance(formats, list) else [info]
+    return any(isinstance(item, dict) and _format_has_audio(item) for item in candidates)
+
+
+def classify_x_source(info: dict[str, Any]) -> str:
+    """Classify yt-dlp metadata, never merely the URL spelling."""
+    extractor = str(info.get("extractor_key") or info.get("extractor") or "").lower()
+    if "space" in extractor:
+        return "space"
+    if _has_audio_format(info):
+        return "post_media"
+    return "unsupported"
+
+
+def probe_x_source(source_url: str) -> dict[str, Any]:
+    normalized = normalize_x_url(source_url)
+    info = _yt_dlp_json(normalized)
+    return {"source_url": normalized, "source_type": classify_x_source(info), "info": info}
+
+
+def _format_quality(format_info: dict[str, Any]) -> tuple[float, float, float]:
+    def number(name: str) -> float:
+        value = format_info.get(name)
+        return float(value) if isinstance(value, (int, float)) else 0.0
+
+    return (number("abr"), number("tbr"), number("filesize_approx") or number("filesize"))
+
+
+def select_audio_format(info: dict[str, Any]) -> dict[str, Any]:
+    """Prefer the highest-quality audio-only format, then a muxed fallback."""
+    raw_formats = info.get("formats")
+    formats = [item for item in raw_formats if isinstance(item, dict)] if isinstance(raw_formats, list) else [info]
+    with_audio = [item for item in formats if _format_has_audio(item) and item.get("format_id")]
+    audio_only = [item for item in with_audio if str(item.get("vcodec") or "none") == "none"]
+    selected = max(audio_only or with_audio, key=_format_quality, default=None)
+    if not selected:
+        raise HarvestError("このX投稿には保存可能な音声メディアが見つかりません。")
+    return selected
 
 def _safe_headers(raw: object) -> dict[str, str]:
     if not isinstance(raw, dict):
@@ -271,3 +349,155 @@ def harvest(source_url: str, output_root: Path, bandwidth: str | None, keep_work
     except Exception as exc:
         update_metadata(metadata_path, metadata, status="failed", error=redact(str(exc)))
         raise
+
+# Keep the established Space implementation intact behind the content router.
+harvest_space = harvest
+
+
+def _post_id(source_url: str) -> str:
+    match = re.search(r"/status/(\d+)", source_url)
+    if not match:
+        raise HarvestError("通常投稿の投稿IDを取得できませんでした。")
+    return match.group(1)
+
+
+def resolve_post_media(probe: dict[str, Any]) -> dict[str, Any]:
+    source_url = str(probe["source_url"])
+    info = probe["info"]
+    if not isinstance(info, dict):
+        raise HarvestError("通常投稿のmetadataが不正です。")
+    selected = select_audio_format(info)
+    media_id = str(info.get("id") or "")
+    if not media_id:
+        raise HarvestError("通常投稿のmedia IDを取得できませんでした。")
+    return {
+        "source_url": source_url,
+        "source_type": "x_post_media",
+        "post_id": _post_id(source_url),
+        "media_id": media_id,
+        "title": str(info.get("title") or ""),
+        "duration_seconds": info.get("duration"),
+        "format_id": str(selected["format_id"]),
+        "audio_only": str(selected.get("vcodec") or "none") == "none",
+    }
+
+
+def base_post_metadata(resolved: dict[str, Any]) -> dict[str, Any]:
+    stamp = now()
+    return {
+        "source_url": resolved["source_url"],
+        "source_type": "x_post_media",
+        "post_id": resolved["post_id"],
+        "media_id": resolved["media_id"],
+        "title": resolved["title"],
+        "duration_seconds": resolved["duration_seconds"],
+        "status": "initializing",
+        "download_method": "yt-dlp+ffmpeg-audio-extraction",
+        "created_at": stamp,
+        "updated_at": stamp,
+        "download_started_at": None,
+        "download_completed_at": None,
+        "audio_path": "audio.m4a",
+        "error": None,
+    }
+
+
+def _post_is_completed(metadata: dict[str, Any], resolved: dict[str, Any], audio_path: Path) -> bool:
+    return (
+        metadata.get("status") == "completed"
+        and metadata.get("source_type") == "x_post_media"
+        and metadata.get("post_id") == resolved["post_id"]
+        and metadata.get("media_id") == resolved["media_id"]
+        and audio_path.exists()
+        and audio_path.stat().st_size > 0
+    )
+
+
+def harvest_post_media(probe: dict[str, Any], output_root: Path, ffmpeg: str) -> Path:
+    resolved = resolve_post_media(probe)
+    harvest_dir = find_harvest(output_root, resolved["post_id"])
+    metadata_path = harvest_dir / "metadata.json"
+    audio_path = harvest_dir / "audio.m4a"
+    metadata = read_json(metadata_path) or base_post_metadata(resolved)
+    if _post_is_completed(metadata, resolved, audio_path):
+        print(f"[done] Already completed: {audio_path}")
+        return audio_path
+    harvest_dir.mkdir(parents=True, exist_ok=True)
+    update_metadata(
+        metadata_path,
+        metadata,
+        source_url=resolved["source_url"],
+        source_type="x_post_media",
+        post_id=resolved["post_id"],
+        media_id=resolved["media_id"],
+        title=resolved["title"],
+        duration_seconds=resolved["duration_seconds"],
+        status="downloading",
+        audio_path="audio.m4a",
+        download_started_at=metadata.get("download_started_at") or now(),
+        error=None,
+    )
+    output_template = harvest_dir / "audio.%(ext)s"
+    command = [
+        sys.executable,
+        "-X",
+        "utf8",
+        "-m",
+        "yt_dlp",
+        "--ignore-config",
+        "--no-warnings",
+        "--no-playlist",
+        "--format",
+        resolved["format_id"],
+        "--extract-audio",
+        "--audio-format",
+        "m4a",
+        "--output",
+        str(output_template),
+        resolved["source_url"],
+    ]
+    if Path(ffmpeg).exists():
+        command.extend(["--ffmpeg-location", str(Path(ffmpeg).parent)])
+    try:
+        selection = "audio-only" if resolved["audio_only"] else "video fallback"
+        print(f"[media] Selected {selection} format: {resolved['format_id']}")
+        print("[media] Downloading audio")
+        result = subprocess.run(command, text=True, capture_output=True, encoding="utf-8", errors="strict")
+        if result.returncode:
+            message = result.stderr.strip()
+            if any(code in message.lower() for code in ("401", "403", "login", "not authorized")):
+                raise AuthenticationRequired("X投稿メディアの取得に認証が必要な可能性があります。公開状態またはXログイン状態を確認してください。")
+            raise HarvestError(f"[media] yt-dlp failed: {redact(message)}")
+        if not audio_path.exists() or audio_path.stat().st_size <= 0:
+            raise HarvestError("[media] audio.m4a was not created")
+        update_metadata(
+            metadata_path,
+            metadata,
+            status="completed",
+            audio_path="audio.m4a",
+            download_completed_at=now(),
+            error=None,
+        )
+        print("[media] audio.m4a created")
+        print(f"[done] {audio_path}")
+        return audio_path
+    except KeyboardInterrupt:
+        update_metadata(metadata_path, metadata, status="interrupted", error=None)
+        print("[resume] Interrupted. Re-run the same URL to continue.")
+        raise
+    except Exception as exc:
+        update_metadata(metadata_path, metadata, status="failed", error=redact(str(exc)))
+        raise
+
+
+def harvest(source_url: str, output_root: Path, bandwidth: str | None, keep_work: bool, ffmpeg: str) -> Path:
+    print("[resolve] Resolving X URL")
+    probe = probe_x_source(source_url)
+    source_type = probe["source_type"]
+    if source_type == "space":
+        print("[resolve] X Space detected")
+        return harvest_space(probe["source_url"], output_root, bandwidth, keep_work, ffmpeg)
+    if source_type == "post_media":
+        print("[resolve] Post media detected")
+        return harvest_post_media(probe, output_root, ffmpeg)
+    raise HarvestError("このX URLはSpaceまたは音声付き投稿メディアとしてサポートされていません。")

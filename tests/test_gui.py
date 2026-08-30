@@ -12,13 +12,13 @@ from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_
 class GuiContractTests(unittest.TestCase):
     def test_gui_runs_the_existing_cli_module_with_keep_work(self) -> None:
         command = build_harvest_command("https://x.com/i/spaces/abc", r"D:\Audio")
-        self.assertEqual(command[:4], [sys.executable, "-u", "-m", "space_harvester.cli"])
-        self.assertEqual(command[4:], ["harvest", "https://x.com/i/spaces/abc", "--output", r"D:\Audio", "--keep-work"])
+        self.assertEqual(command[:6], [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli"])
+        self.assertEqual(command[6:], ["harvest", "https://x.com/i/spaces/abc", "--output", r"D:\Audio", "--keep-work"])
 
     def test_gui_runs_existing_transcription_cli(self) -> None:
         command = build_transcribe_command(Path(r"D:\Audio\2026-08-30_space"))
-        self.assertEqual(command[:5], [sys.executable, "-u", "-m", "space_harvester.cli", "transcribe"])
-        self.assertEqual(command[5], r"D:\Audio\2026-08-30_space")
+        self.assertEqual(command[:7], [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli", "transcribe"])
+        self.assertEqual(command[7], r"D:\Audio\2026-08-30_space")
 
     def test_completed_audio_path_is_extracted_from_both_cli_forms(self) -> None:
         path = Path(r"D:\Audio\2026-08-30_space\audio.m4a")

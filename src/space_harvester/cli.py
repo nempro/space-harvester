@@ -10,9 +10,12 @@ from .transcription import DEFAULT_COMPUTE_TYPE, DEFAULT_DEVICE, DEFAULT_MODEL, 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="space-harvester", description="Resumable X Space audio harvester")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="strict")
+    parser = argparse.ArgumentParser(prog="space-harvester", description="Resumable X audio harvester")
     sub = parser.add_subparsers(dest="command", required=True)
-    harvest_parser = sub.add_parser("harvest", help="download one ended X Space")
+    harvest_parser = sub.add_parser("harvest", help="download one X Space or X post audio")
     harvest_parser.add_argument("url")
     harvest_parser.add_argument("--output", type=Path, default=Path("harvests"), help="harvest root directory")
     harvest_parser.add_argument("--bandwidth-limit", help="per-worker limit, e.g. 1M or 500K (default: 1M)")
