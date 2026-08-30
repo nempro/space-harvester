@@ -7,6 +7,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 from threading import Thread
 import tkinter as tk
 from tkinter import filedialog, ttk
@@ -17,6 +18,26 @@ _PLAYLIST = re.compile(r"^\[playlist\] (\d+) segments$")
 _DOWNLOAD_RESUME = re.compile(r"^\[resume\] (\d+) completed / (\d+) remaining$")
 _TRANSCRIBE_RESUME = re.compile(r"^\[transcribe\] (\d+) completed / (\d+) remaining$")
 _TRANSCRIBE_CHUNK = re.compile(r"^\[chunk\] (\d+)/(\d+)$")
+
+
+def build_subprocess_env() -> dict[str, str]:
+    """Preserve the GUI environment and expose the local Phase 3A CUDA runtime if present."""
+    environment = os.environ.copy()
+    candidates = []
+    explicit = environment.get("SPACE_HARVESTER_CUDA_RUNTIME")
+    if explicit:
+        candidates.append(Path(explicit))
+    candidates.append(Path(tempfile.gettempdir()) / "space-harvester-phase3a-cuda")
+    path_parts = [part for part in environment.get("PATH", "").split(os.pathsep) if part]
+    known_paths = {os.path.normcase(os.path.normpath(part)) for part in path_parts}
+    for candidate in candidates:
+        normalized = os.path.normcase(os.path.normpath(str(candidate)))
+        if normalized in known_paths:
+            return environment
+        if (candidate / "cublas64_12.dll").is_file() and (candidate / "cudnn64_9.dll").is_file():
+            environment["PATH"] = str(candidate) + (os.pathsep + environment["PATH"] if environment.get("PATH") else "")
+            return environment
+    return environment
 
 
 def build_harvest_command(url: str, output: str) -> list[str]:
@@ -179,6 +200,7 @@ class SpaceHarvesterApp:
                 errors="strict",
                 bufsize=1,
                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+                env=build_subprocess_env(),
             )
         except OSError as exc:
             self.report_gui_error(f"{label}を開始できません", exc)

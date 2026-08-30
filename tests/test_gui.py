@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import signal
 import sys
 import unittest
 from unittest.mock import Mock, patch
 
-from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_transcribe_command, completed_audio_from_line, display_log_line
+from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_subprocess_env, build_transcribe_command, completed_audio_from_line, display_log_line
 
 
 class GuiContractTests(unittest.TestCase):
@@ -30,6 +31,18 @@ class GuiContractTests(unittest.TestCase):
         self.assertEqual(display_log_line("[download] 4/10\n"), "[進捗] 音源取得: 4 / 10\n")
         self.assertEqual(display_log_line("[chunk] 3/10\n"), "[進捗] 文字起こし: 3 / 10 チャンク\n")
         self.assertEqual(display_log_line("[transcribe] Loading large-v3\n"), "[文字起こし] モデルを読み込んでいます\n")
+
+    def test_gui_subprocess_adds_phase3a_cuda_runtime_when_available(self) -> None:
+        with TemporaryDirectory() as folder:
+            runtime = Path(folder) / "space-harvester-phase3a-cuda"
+            runtime.mkdir()
+            (runtime / "cublas64_12.dll").write_bytes(b"test")
+            (runtime / "cudnn64_9.dll").write_bytes(b"test")
+            with patch("space_harvester.gui.tempfile.gettempdir", return_value=folder), patch.dict(
+                "space_harvester.gui.os.environ", {"PATH": r"C:\\Windows"}, clear=True
+            ):
+                environment = build_subprocess_env()
+            self.assertEqual(environment["PATH"].split(";")[0], str(runtime))
 
 
 class GuiPipelineTests(unittest.TestCase):
