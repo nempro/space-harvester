@@ -31,16 +31,18 @@ The added checkbox defaults to enabled. Turning it off preserves the audio-only 
 
 ## Real GUI acceptance
 
-A safe test harvest containing copied `audio.m4a` and `metadata.json` was created under the existing untracked `harvests_gui_test/phase3c_a_output/` area. The GUI was launched with the Phase 3A CUDA runtime available.
+Manual acceptance completed using the safe test harvest under the existing untracked `harvests_gui_test/phase3c_a_output/` area:
 
-The required automated Windows GUI controller could not initialize: it failed twice before any window inspection/input with `trusted Node process exited unexpectedly` / `windows sandbox failed: helper_unknown_error: setup refresh had errors`. Per the Computer Use recovery guidance, no alternative UI automation method was used. Consequently the following click-driven checks are **not yet verified**:
+- Existing audio transcription: **PASS**
+- Transcription Cancel: **PASS**
+- Resume: **PASS**
+- Completed chunk skip: **PASS**
+- Transcript creation: **PASS**
+- Checkbox OFF: **PASS**
+- Open save folder: **PASS**
 
-- existing audio → transcription through GUI
-- GUI transcription Cancel / Resume
-- completed-chunk skip as observed through GUI
-- checkbox OFF through GUI
-- Open save folder action through GUI
+The automated Windows GUI controller had previously failed to initialize before it could inspect the window. The manual acceptance above completes those click-driven checks.
 
 ## Result
 
-**HOLD.** The implementation and non-GUI verification are complete, but Phase 3C PASS requires the real GUI acceptance items above. No Phase 4 work was started.
+**PASS — Phase 3C only.** GUI transcription integration is accepted. No Phase 4 work was started.
