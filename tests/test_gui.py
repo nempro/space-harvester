@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest.mock import Mock, patch
 
-from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_transcribe_command, completed_audio_from_line
+from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_transcribe_command, completed_audio_from_line, display_log_line
 
 
 class GuiContractTests(unittest.TestCase):
@@ -26,6 +26,11 @@ class GuiContractTests(unittest.TestCase):
         self.assertEqual(completed_audio_from_line(f"[done] Already completed: {path}"), path)
         self.assertIsNone(completed_audio_from_line("[done] transcript.md"))
 
+    def test_user_facing_progress_logs_are_japanese_utf8(self) -> None:
+        self.assertEqual(display_log_line("[download] 4/10\n"), "[進捗] 音源取得: 4 / 10\n")
+        self.assertEqual(display_log_line("[chunk] 3/10\n"), "[進捗] 文字起こし: 3 / 10 チャンク\n")
+        self.assertEqual(display_log_line("[transcribe] Loading large-v3\n"), "[文字起こし] モデルを読み込んでいます\n")
+
 
 class GuiPipelineTests(unittest.TestCase):
     def app_for_lines(self, stage: str) -> SpaceHarvesterApp:
@@ -41,10 +46,10 @@ class GuiPipelineTests(unittest.TestCase):
     def test_transcription_progress_is_parsed_from_cli_logs(self) -> None:
         app = self.app_for_lines("transcribe")
         app.handle_line("[transcribe] 2 completed / 8 remaining\n")
-        app.status.set.assert_called_with("Transcribing: 2/10 chunks")
+        app.status.set.assert_called_with("文字起こし中: 2/10 チャンク")
         app.handle_line("[chunk] 3/10\n")
         app.progress.configure.assert_called_with(maximum=10, value=2)
-        app.status.set.assert_called_with("Transcribing: 3/10 chunks")
+        app.status.set.assert_called_with("文字起こし中: 3/10 チャンク")
 
     def test_download_done_with_transcription_starts_cli_only(self) -> None:
         app = object.__new__(SpaceHarvesterApp)
@@ -80,7 +85,7 @@ class GuiPipelineTests(unittest.TestCase):
         app.finished_successfully = False
         app.finish()
         self.assertTrue(app.finished_successfully)
-        app.status.set.assert_called_with("Completed")
+        app.status.set.assert_called_with("完了")
         app.open_button.configure.assert_called_with(state="normal")
 
     def test_transcription_success_completes_and_enables_open(self) -> None:
@@ -95,7 +100,7 @@ class GuiPipelineTests(unittest.TestCase):
         app.finished_successfully = False
         app.finish()
         self.assertTrue(app.finished_successfully)
-        app.status.set.assert_called_with("Completed")
+        app.status.set.assert_called_with("完了")
         app.open_button.configure.assert_called_with(state="normal")
 
     def test_cancel_transcription_requests_ctrl_break_without_forced_timer(self) -> None:
@@ -129,8 +134,8 @@ class GuiErrorTests(unittest.TestCase):
         app.set_running = Mock()
         app.status = Mock()
         app.append_log = Mock()
-        app.report_gui_error("Unexpected error while starting", RuntimeError("boom"))
+        app.report_gui_error("起動中に予期しないエラーが発生しました", RuntimeError("boom"))
         self.assertIsNone(app.process)
         app.set_running.assert_called_once_with(False)
-        app.status.set.assert_called_once_with("Unexpected error while starting. See log.")
+        app.status.set.assert_called_once_with("起動中に予期しないエラーが発生しました。ログを確認してください。")
         self.assertIn("RuntimeError: boom", app.append_log.call_args.args[0])
