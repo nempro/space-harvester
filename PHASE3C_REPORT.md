@@ -38,11 +38,11 @@ Manual acceptance completed using the safe test harvest under the existing untra
 - Resume: **PASS**
 - Completed chunk skip: **PASS**
 - Transcript creation: **PASS**
-- Checkbox OFF: **PASS**
+- Checkbox OFF: **NOT VERIFIED**
 - Open save folder: **PASS**
 
-The automated Windows GUI controller had previously failed to initialize before it could inspect the window. The manual acceptance above completes those click-driven checks.
+The automated Windows GUI controller had previously failed to initialize before it could inspect the window. The manual acceptance above completes every click-driven check except Checkbox OFF.
 
 ## Result
 
-**PASS — Phase 3C only.** GUI transcription integration is accepted. No Phase 4 work was started.
+**HOLD.** Checkbox OFF remains unverified in the real GUI acceptance. No Phase 4 work was started.
