@@ -3,10 +3,7 @@ name = "space-harvester"
 version = "0.1.0"
 description = "Low-load resumable X Space audio harvester"
 requires-python = ">=3.11"
-dependencies = ["yt-dlp>=2026.8.19"]
-
-[project.optional-dependencies]
-transcription = ["faster-whisper==1.2.1"]
+dependencies = ["yt-dlp>=2026.8.19", "faster-whisper==1.2.1"]
 
 [project.scripts]
 space-harvester = "space_harvester.cli:main"

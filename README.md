@@ -61,3 +61,24 @@ and save location, starts the existing CLI, displays its progress and logs,
 can cancel while preserving the segment ledger, and enables **Open save folder**
 after successful completion. Start the same URL and save location again to
 resume; the GUI never reads or modifies playlists, manifests, or segments.
+
+## Phase 3B transcription
+
+Transcribe an existing completed harvest. The command uses the selected local
+configuration: `large-v3`, CUDA, `int8_float16`, Japanese, and VAD.
+
+~~~powershell
+uv run space-harvester transcribe C:\product\Space\harvests\2026-08-29_SPACE_ID
+uv run space-harvester transcribe C:\product\Space\harvests\2026-08-29_SPACE_ID --force
+~~~
+
+Results are kept in `work/transcription/` as an atomic manifest and individual
+chunk JSON files. The command writes `transcript.md` only after every chunk has
+completed. Re-run the same command after Ctrl+C: valid completed chunks are
+skipped, while missing or partial results are processed again. The audio SHA-256
+and settings must match; use `--force` to intentionally regenerate with the
+selected settings.
+
+Windows CUDA use requires a CUDA 12 compatible cuBLAS/cuDNN runtime available
+to the process. If it is missing, the command reports the prerequisite instead
+of continuing with a misleading partial result.
