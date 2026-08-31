@@ -30,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
         return cli.main(arguments[1:])
     if arguments[:1] == ["--yt-dlp"]:
         return _run_yt_dlp(arguments[1:])
+    gui.enable_high_dpi_awareness()
     _hide_frozen_console()
     return gui.main()
 

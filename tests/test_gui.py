@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import signal
@@ -8,10 +9,17 @@ import unittest
 from unittest.mock import Mock, patch
 
 from space_harvester.app import main as app_main
-from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_subprocess_env, build_transcribe_command, completed_audio_from_line, display_log_line
+from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_subprocess_env, build_transcribe_command, completed_audio_from_line, display_log_line, enable_high_dpi_awareness
 
 
 class GuiContractTests(unittest.TestCase):
+    def test_high_dpi_awareness_prefers_per_monitor_v2(self) -> None:
+        setter = Mock(return_value=True)
+        user32 = Mock(SetProcessDpiAwarenessContext=setter)
+        with patch("space_harvester.gui.sys.platform", "win32"), patch("space_harvester.gui.ctypes.windll", Mock(user32=user32), create=True), patch("space_harvester.gui._DPI_AWARENESS_CONFIGURED", False):
+            enable_high_dpi_awareness()
+        self.assertEqual(setter.call_args.args[0].value, ctypes.c_void_p(-4).value)
+
     def test_gui_runs_the_existing_cli_module_with_keep_work(self) -> None:
         command = build_harvest_command("https://x.com/i/spaces/abc", r"D:\Audio")
         self.assertEqual(command[:6], [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli"])

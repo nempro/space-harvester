@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -18,11 +19,40 @@ _PLAYLIST = re.compile(r"^\[playlist\] (\d+) segments$")
 _DOWNLOAD_RESUME = re.compile(r"^\[resume\] (\d+) completed / (\d+) remaining$")
 _TRANSCRIBE_RESUME = re.compile(r"^\[transcribe\] (\d+) completed / (\d+) remaining$")
 _TRANSCRIBE_CHUNK = re.compile(r"^\[chunk\] (\d+)/(\d+)$")
+_DPI_AWARENESS_CONFIGURED = False
 
 
 def application_icon_path() -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
     return base / "assets" / "space_harvester.ico"
+
+
+def enable_high_dpi_awareness() -> None:
+    """Prevent Windows from bitmap-scaling the Tk client area."""
+    global _DPI_AWARENESS_CONFIGURED
+    if _DPI_AWARENESS_CONFIGURED or sys.platform != "win32":
+        return
+    _DPI_AWARENESS_CONFIGURED = True
+    try:
+        setter = ctypes.windll.user32.SetProcessDpiAwarenessContext
+        setter.argtypes = [ctypes.c_void_p]
+        setter.restype = ctypes.c_bool
+        if setter(ctypes.c_void_p(-4)):
+            return
+    except (AttributeError, OSError):
+        pass
+    try:
+        setter = ctypes.windll.shcore.SetProcessDpiAwareness
+        setter.argtypes = [ctypes.c_int]
+        setter.restype = ctypes.c_long
+        if setter(2) == 0:
+            return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except (AttributeError, OSError):
+        pass
 
 
 def _cli_prefix() -> list[str]:
@@ -380,6 +410,7 @@ class SpaceHarvesterApp:
 
 
 def main() -> int:
+    enable_high_dpi_awareness()
     root = tk.Tk()
     SpaceHarvesterApp(root)
     root.mainloop()
