@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $entryPoint = Join-Path $projectRoot "src\space_harvester\app.py"
+$iconPath = Join-Path $projectRoot "assets\space_harvester.ico"
 
 Push-Location $projectRoot
 try {
@@ -11,6 +12,8 @@ try {
         --onefile `
         --console `
         --name SpaceHarvester `
+        --icon $iconPath `
+        --add-data "$iconPath;assets" `
         --paths (Join-Path $projectRoot "src") `
         --collect-all yt_dlp `
         --collect-all faster_whisper `

@@ -20,6 +20,11 @@ _TRANSCRIBE_RESUME = re.compile(r"^\[transcribe\] (\d+) completed / (\d+) remain
 _TRANSCRIBE_CHUNK = re.compile(r"^\[chunk\] (\d+)/(\d+)$")
 
 
+def application_icon_path() -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    return base / "assets" / "space_harvester.ico"
+
+
 def _cli_prefix() -> list[str]:
     """Use the packaged executable itself when PyInstaller freezes the GUI."""
     if getattr(sys, "frozen", False):
@@ -120,6 +125,9 @@ class SpaceHarvesterApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         root.title("Space Harvester")
+        icon = application_icon_path()
+        if icon.is_file():
+            root.iconbitmap(default=str(icon))
         root.minsize(650, 460)
         root.columnconfigure(1, weight=1)
         root.rowconfigure(6, weight=1)
