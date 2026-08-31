@@ -2,6 +2,9 @@
 
 WindowsでX Spaceと通常のX投稿に含まれる音声を、自分用に保存・文字起こしする小さなツールです。
 
+> [!IMPORTANT]
+> 本ツールはXの非公式ツールであり、X Corp.とは関係ありません。保存する権利・許可のあるコンテンツにだけ使用してください。
+
 - X URLを入力するだけで、Spaceか通常投稿メディアかを自動判定します。
 - 終了済みSpaceはsegment単位で保存し、途中中断後は不足分だけを再取得します。
 - 通常投稿は音声専用formatを優先し、最終的に`audio.m4a`を作成します。
@@ -14,9 +17,13 @@ WindowsでX Spaceと通常のX投稿に含まれる音声を、自分用に保�
 - `ffmpeg` と `ffprobe` がPATH上にあること
 - Xへアクセスできるネットワーク
 
+GitHub Releaseのexeを使うだけなら`uv`は不要ですが、`ffmpeg`と`ffprobe`は別途必要です。文字起こしを使わない場合、CUDA環境は不要です。
+
 GPU文字起こしを使う場合は、CUDA 12互換のcuBLAS / cuDNN runtimeが必要です。Phase 3Aで用意したruntimeが`%TEMP%\space-harvester-phase3a-cuda`にある場合、GUIは子プロセスへ自動で引き継ぎます。別の場所を使う場合は、GUI起動前に`SPACE_HARVESTER_CUDA_RUNTIME`へruntimeディレクトリを指定してください。
 
 モデル・FFmpeg・CUDA DLL・Cookie・音声・文字起こし結果はリポジトリに含めません。
+
+配布するexeはコード署名していないため、Windows SmartScreenが警告する場合があります。ダウンロード元とRelease記載のSHA-256を確認できない場合は実行しないでください。
 
 ## GUIを起動する
 
@@ -29,6 +36,8 @@ uv run space-harvester-gui
 GUIで指定できるのは、X URL、保存先、取得後の文字起こしの有無だけです。取得ロジックはGUIに複製せず、既存CLIを子プロセスとして呼び出します。
 
 ## exeを作成して起動する
+
+GitHub Releaseから`SpaceHarvester.exe`をダウンロードするか、次のコマンドで自分用にビルドできます。
 
 次を実行すると、単体起動用のGUI exeを生成します。
 
@@ -101,5 +110,10 @@ Spaceは毎回fresh playlistを取得し、完了済みかつ空でないsegment
 - Cookieやパスワードをアプリへ保存しません。
 - live / sliding状態のSpace、画像投稿、複数メディア選択、動画保存は対象外です。
 - `ffmpeg` / `ffprobe` とGPU文字起こし用CUDA runtimeは外部要件です。
+- 文字起こしモデルは同梱しません。初回実行時はモデル取得のためネットワークと十分な空き容量が必要です。
+
+## ライセンス
+
+[MIT License](LICENSE)
 
 調査・受入の記録は[PHASE0_REPORT.md](PHASE0_REPORT.md)、[PHASE2_REPORT.md](PHASE2_REPORT.md)、[PHASE3A_REPORT.md](PHASE3A_REPORT.md)、[PHASE3D_REPORT.md](PHASE3D_REPORT.md)を参照してください。

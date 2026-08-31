@@ -49,9 +49,9 @@ No CUDA DLL, token, cookie, audio, or transcript is stored in the repository.
 
 - Direct CLI GPU transcription: PASS
 - GUI-equivalent subprocess GPU transcription: PASS
-- Automated tests: PASS
-- Tkinter smoke: pending this turn
-- `git diff --check`: pending this turn
+- Automated tests: PASS (36 tests)
+- Tkinter smoke: PASS
+- `git diff --check`: PASS
 
 ## Remaining acceptance
 
