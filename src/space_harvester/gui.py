@@ -20,6 +20,13 @@ _TRANSCRIBE_RESUME = re.compile(r"^\[transcribe\] (\d+) completed / (\d+) remain
 _TRANSCRIBE_CHUNK = re.compile(r"^\[chunk\] (\d+)/(\d+)$")
 
 
+def _cli_prefix() -> list[str]:
+    """Use the packaged executable itself when PyInstaller freezes the GUI."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--cli"]
+    return [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli"]
+
+
 def build_subprocess_env() -> dict[str, str]:
     """Preserve the GUI environment and expose the local Phase 3A CUDA runtime if present."""
     environment = os.environ.copy()
@@ -42,13 +49,7 @@ def build_subprocess_env() -> dict[str, str]:
 
 def build_harvest_command(url: str, output: str) -> list[str]:
     """Return the sole GUI-to-CLI acquisition contract."""
-    return [
-        sys.executable,
-        "-X",
-        "utf8",
-        "-u",
-        "-m",
-        "space_harvester.cli",
+    return _cli_prefix() + [
         "harvest",
         url,
         "--output",
@@ -59,7 +60,7 @@ def build_harvest_command(url: str, output: str) -> list[str]:
 
 def build_transcribe_command(harvest_directory: Path) -> list[str]:
     """Run the Phase 3B CLI; GUI never imports or reimplements Whisper."""
-    return [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli", "transcribe", str(harvest_directory)]
+    return _cli_prefix() + ["transcribe", str(harvest_directory)]
 
 
 def completed_audio_from_line(text: str) -> Path | None:

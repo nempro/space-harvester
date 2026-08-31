@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from space_harvester.core import HarvestError, classify_x_source, harvest_post_media, normalize_x_url, select_audio_format
+from space_harvester.core import HarvestError, _yt_dlp_prefix, classify_x_source, harvest_post_media, normalize_x_url, select_audio_format
 from space_harvester.gui import build_harvest_command, display_log_line
 from space_harvester.transcription import transcribe_harvest
 
@@ -31,6 +32,10 @@ class Segment:
 
 
 class MediaClassificationTests(unittest.TestCase):
+    def test_frozen_exe_uses_bundled_yt_dlp_entry(self) -> None:
+        with patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(_yt_dlp_prefix(), [sys.executable, "--yt-dlp"])
+
     def test_metadata_classifies_space_post_and_unsupported(self) -> None:
         self.assertEqual(classify_x_source({"extractor_key": "TwitterSpaces", "formats": []}), "space")
         self.assertEqual(classify_x_source(POST_INFO), "post_media")

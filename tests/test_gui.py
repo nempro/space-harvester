@@ -7,6 +7,7 @@ import sys
 import unittest
 from unittest.mock import Mock, patch
 
+from space_harvester.app import main as app_main
 from space_harvester.gui import SpaceHarvesterApp, build_harvest_command, build_subprocess_env, build_transcribe_command, completed_audio_from_line, display_log_line
 
 
@@ -20,6 +21,24 @@ class GuiContractTests(unittest.TestCase):
         command = build_transcribe_command(Path(r"D:\Audio\2026-08-30_space"))
         self.assertEqual(command[:7], [sys.executable, "-X", "utf8", "-u", "-m", "space_harvester.cli", "transcribe"])
         self.assertEqual(command[7], r"D:\Audio\2026-08-30_space")
+
+    def test_frozen_gui_uses_its_own_exe_for_cli_work(self) -> None:
+        with patch.object(sys, "frozen", True, create=True):
+            command = build_harvest_command("https://x.com/a/status/1", r"D:\Audio")
+            self.assertEqual(command[:3], [sys.executable, "--cli", "harvest"])
+            self.assertEqual(build_transcribe_command(Path(r"D:\Audio\post"))[:3], [sys.executable, "--cli", "transcribe"])
+
+    def test_packaged_entry_dispatches_cli_without_opening_gui(self) -> None:
+        with patch("space_harvester.app.cli.main", return_value=7) as cli_main, patch("space_harvester.app.gui.main") as gui_main:
+            self.assertEqual(app_main(["--cli", "harvest", "URL"]), 7)
+        cli_main.assert_called_once_with(["harvest", "URL"])
+        gui_main.assert_not_called()
+
+    def test_packaged_entry_dispatches_bundled_yt_dlp_without_opening_gui(self) -> None:
+        with patch("space_harvester.app._run_yt_dlp", return_value=0) as yt_dlp_main, patch("space_harvester.app.gui.main") as gui_main:
+            self.assertEqual(app_main(["--yt-dlp", "--version"]), 0)
+        yt_dlp_main.assert_called_once_with(["--version"])
+        gui_main.assert_not_called()
 
     def test_completed_audio_path_is_extracted_from_both_cli_forms(self) -> None:
         path = Path(r"D:\Audio\2026-08-30_space\audio.m4a")

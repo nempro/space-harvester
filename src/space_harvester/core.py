@@ -51,8 +51,14 @@ def normalize_x_url(value: str) -> str:
     return matches[0]
 
 
+def _yt_dlp_prefix() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--yt-dlp"]
+    return [sys.executable, "-X", "utf8", "-m", "yt_dlp"]
+
+
 def _yt_dlp_json(source_url: str, format_selector: str | None = None) -> dict[str, Any]:
-    command = [sys.executable, "-X", "utf8", "-m", "yt_dlp", "--ignore-config", "--no-warnings", "--no-playlist", "--skip-download"]
+    command = _yt_dlp_prefix() + ["--ignore-config", "--no-warnings", "--no-playlist", "--skip-download"]
     if format_selector:
         command.extend(["--format", format_selector])
     command.extend(["--dump-single-json", source_url])
@@ -135,7 +141,7 @@ def _safe_headers(raw: object) -> dict[str, str]:
 def resolve_space(source_url: str) -> dict[str, Any]:
     """Use yt-dlp as the moving X extraction layer. Signed URLs stay in memory."""
     normalize_x_url(source_url)
-    command = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-warnings", "--no-playlist", "--skip-download", "--format", "ba", "--dump-single-json", source_url]
+    command = _yt_dlp_prefix() + ["--ignore-config", "--no-warnings", "--no-playlist", "--skip-download", "--format", "ba", "--dump-single-json", source_url]
     try:
         result = subprocess.run(command, text=True, capture_output=True, encoding="utf-8", errors="replace")
     except FileNotFoundError as exc:
@@ -438,12 +444,7 @@ def harvest_post_media(probe: dict[str, Any], output_root: Path, ffmpeg: str) ->
         error=None,
     )
     output_template = harvest_dir / "audio.%(ext)s"
-    command = [
-        sys.executable,
-        "-X",
-        "utf8",
-        "-m",
-        "yt_dlp",
+    command = _yt_dlp_prefix() + [
         "--ignore-config",
         "--no-warnings",
         "--no-playlist",

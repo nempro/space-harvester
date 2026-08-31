@@ -1,92 +1,105 @@
 # Space Harvester
 
-Phase 1 is a deliberately small CLI for downloading one ended X Space with a
-segment ledger. It does not include a GUI, transcription, summarization, or
-library features.
+WindowsでX Spaceと通常のX投稿に含まれる音声を、自分用に保存・文字起こしする小さなツールです。
 
-## Requirements
+- X URLを入力するだけで、Spaceか通常投稿メディアかを自動判定します。
+- 終了済みSpaceはsegment単位で保存し、途中中断後は不足分だけを再取得します。
+- 通常投稿は音声専用formatを優先し、最終的に`audio.m4a`を作成します。
+- 文字起こしは既存のローカルGPU pipelineを共通利用し、完了済みchunkを再利用します。
 
-- Windows with [uv](https://docs.astral.sh/uv/)
-- FFmpeg and FFprobe available on PATH, or an explicit FFmpeg path
-- Network access to X and an ended Space that you are permitted to save
+## 必要環境
 
-uv run installs the Python dependencies into its managed environment. yt-dlp is
-used only to resolve X metadata and obtain a fresh HLS playlist. FFmpeg is used
-only for stream-copy remuxing at the end.
+- Windows 10/11
+- [uv](https://docs.astral.sh/uv/)（開発時またはexeビルド時）
+- `ffmpeg` と `ffprobe` がPATH上にあること
+- Xへアクセスできるネットワーク
 
-## Run
+GPU文字起こしを使う場合は、CUDA 12互換のcuBLAS / cuDNN runtimeが必要です。Phase 3Aで用意したruntimeが`%TEMP%\space-harvester-phase3a-cuda`にある場合、GUIは子プロセスへ自動で引き継ぎます。別の場所を使う場合は、GUI起動前に`SPACE_HARVESTER_CUDA_RUNTIME`へruntimeディレクトリを指定してください。
 
-~~~powershell
-uv run space-harvester harvest "https://x.com/account/status/123"
-uv run space-harvester harvest "https://x.com/i/spaces/SPACE_ID" --output D:\Audio\harvests --keep-work
-uv run space-harvester harvest "URL" --bandwidth-limit 500K --ffmpeg C:\tools\ffmpeg.exe
-~~~
+モデル・FFmpeg・CUDA DLL・Cookie・音声・文字起こし結果はリポジトリに含めません。
 
-The default output root is ./harvests. Each Space has a stable directory named
-YYYY-MM-DD_<space-id>.
+## GUIを起動する
 
-## Resume behavior
+開発環境では次を実行します。
 
-Each run resolves a **fresh** playlist through yt-dlp. The saved manifest uses
-media sequence, URI path, duration, and byte range as segment identity; it does
-not retain signed playlist or segment URLs. Completed, non-empty segment files
-are reused. Missing files and .part files are downloaded again.
-
-Use --keep-work while diagnosing or validating a harvest. Without it, a
-successful completed run removes the work directory; interrupted and failed
-runs retain it for recovery.
-
-Segments are downloaded one at a time. The default cap is 1 MiB/s. FFmpeg uses
-stream copy (-c copy), never audio transcoding.
-
-## Current limitations
-
-- This is for ended media playlists, not live/sliding Spaces.
-- Some Spaces require X authentication. The CLI reports this clearly but does
-  not implement Cookie GUI/import recovery.
-- FFmpeg and FFprobe are external prerequisites.
-- X can change its extraction or HLS behavior; update yt-dlp first.
-
-See [PHASE0_REPORT.md](PHASE0_REPORT.md) for route-selection evidence.
-
-
-## Phase 2 Windows GUI
-
-~~~powershell
+```powershell
 uv run space-harvester-gui
-~~~
+```
 
-The GUI is a thin Windows wrapper over the same CLI. It accepts an X Space URL
-and save location, starts the existing CLI, displays its progress and logs,
-can cancel while preserving the segment ledger, and enables **Open save folder**
-after successful completion. Start the same URL and save location again to
-resume; the GUI never reads or modifies playlists, manifests, or segments.
+GUIで指定できるのは、X URL、保存先、取得後の文字起こしの有無だけです。取得ロジックはGUIに複製せず、既存CLIを子プロセスとして呼び出します。
 
-## Phase 3B transcription
+## exeを作成して起動する
 
-Transcribe an existing completed harvest. The command uses the selected local
-configuration: `large-v3`, CUDA, `int8_float16`, Japanese, and VAD.
+次を実行すると、単体起動用のGUI exeを生成します。
 
-~~~powershell
-uv run space-harvester transcribe C:\product\Space\harvests\2026-08-29_SPACE_ID
-uv run space-harvester transcribe C:\product\Space\harvests\2026-08-29_SPACE_ID --force
-~~~
+```powershell
+.\scripts\build_exe.ps1
+```
 
-Results are kept in `work/transcription/` as an atomic manifest and individual
-chunk JSON files. The command writes `transcript.md` only after every chunk has
-completed. Re-run the same command after Ctrl+C: valid completed chunks are
-skipped, while missing or partial results are processed again. The audio SHA-256
-and settings must match; use `--force` to intentionally regenerate with the
-selected settings.
+生成物は次です。
 
-Windows CUDA use requires a CUDA 12 compatible cuBLAS/cuDNN runtime available
-to the process. If it is missing, the command reports the prerequisite instead
-of continuing with a misleading partial result.
+```text
+dist\SpaceHarvester.exe
+```
 
-## GUI transcription
+`SpaceHarvester.exe`をダブルクリックするとGUIが起動します。exe内部から行う音源取得・文字起こしも、同じexeをCLIモードで起動するため、GUIへ戻ることはありません。
 
-The Windows GUI enables **Transcribe after download** by default. It first runs
-the existing harvest CLI, then runs the existing transcription CLI for the
-reported harvest directory. Turning the checkbox off keeps the audio-only
-workflow. Cancel sends the active CLI a resumable interrupt: completed download
-segments or transcription chunks remain available for the next Start.
+初回ビルド時はPyInstallerが`uv`経由で取得されます。`dist/`と`build/`は生成物であり、Gitには追加しません。
+
+## 対応するURL
+
+- 終了済みX SpaceのURL
+  - `https://x.com/i/spaces/SPACE_ID`
+  - Spaceへの通常投稿URL
+- 音声付き通常X投稿のURL
+  - `https://x.com/account/status/POST_ID`
+
+入力欄にURL以外の文字が混ざっていても、X URLが1件だけ明確に含まれる場合は抽出します。複数URLが含まれる場合は安全のためエラーにします。
+
+## CLI
+
+GUIと同じ取得・文字起こし処理はCLIからも実行できます。
+
+```powershell
+# X Spaceまたは通常投稿からaudio.m4aを作成
+uv run space-harvester harvest "https://x.com/account/status/POST_ID" --output D:\Audio\harvests
+
+# 中断したSpaceを同じURL・保存先で再開
+uv run space-harvester harvest "https://x.com/i/spaces/SPACE_ID" --output D:\Audio\harvests --keep-work
+
+# 保存済み音声を文字起こし
+uv run space-harvester transcribe D:\Audio\harvests\2026-08-30_POST_ID
+```
+
+## 保存構造
+
+```text
+harvests/
+└─ YYYY-MM-DD_<Space ID または Post ID>/
+   ├─ metadata.json
+   ├─ audio.m4a
+   ├─ transcript.md                 # 文字起こしを実行した場合
+   └─ work/
+      ├─ playlist.m3u8              # Spaceの場合
+      ├─ segments/                  # Spaceの場合
+      └─ transcription/             # 文字起こしの再開情報
+```
+
+通常投稿の`metadata.json`には`source_type: "x_post_media"`、`post_id`、`media_id`を記録します。秘密情報や署名付きmedia URLは保存しません。
+
+## 再開と負荷
+
+Spaceは毎回fresh playlistを取得し、完了済みかつ空でないsegmentだけを再利用します。`.part`は完了扱いにしません。segmentは1本ずつ取得し、既定の帯域上限は1 MiB/sです。
+
+通常投稿は最も品質の高いaudio-only formatを優先します。audio-only formatがない場合だけ、音声を含む動画formatから音声を抽出します。完成済みの`audio.m4a`と整合するmetadataがあれば、同じ投稿を再取得しません。
+
+文字起こしは5分chunkごとに結果を保存します。中断後に同じharvestを再実行すると、完了済みchunkをskipします。
+
+## 現在の制約
+
+- X側の仕様変更、非公開投稿、認証が必要なコンテンツでは取得できない場合があります。
+- Cookieやパスワードをアプリへ保存しません。
+- live / sliding状態のSpace、画像投稿、複数メディア選択、動画保存は対象外です。
+- `ffmpeg` / `ffprobe` とGPU文字起こし用CUDA runtimeは外部要件です。
+
+調査・受入の記録は[PHASE0_REPORT.md](PHASE0_REPORT.md)、[PHASE2_REPORT.md](PHASE2_REPORT.md)、[PHASE3A_REPORT.md](PHASE3A_REPORT.md)、[PHASE3D_REPORT.md](PHASE3D_REPORT.md)を参照してください。
